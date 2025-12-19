@@ -1,51 +1,63 @@
-const express = require('express');
-const app = express();
-const path = require('path'); // Necesario para manejar rutas de archivos
-const port = 3000;
-
-// Middleware para procesar JSON (importante para recibir datos del fetch)
-app.use(express.json());
-
-// Middleware para servir archivos estáticos 
-app.use(express.static(path.join(__dirname, '.')));
-
+const express = require('express')
+const app = express()
+const port = 3000
+// Get the client
 const mysql = require('mysql2/promise');
+const cors = require('cors')
+const session = require('express-session')
 
-// Creo la conexión a la base de datos
+app.use(cors(
+  {
+    origin: 'http://localhost:5173',
+    credentials: true,
+  }
+))
+
+app.use(session({
+  secret: 'asdf1k232398xzzlk23ñ23+23¿4322389sd121',
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    maxAge: 60000
+  },
+}))
+
+// Create the connection to database
 const connection = mysql.createPool({
-    host: 'localhost',
-    user: 'root',
-    database: 'login_sena',
-   
+  host: 'localhost',
+  user: 'root',
+  database: 'login_sena',
 });
 
-// Ruta principal: Entrega el archivo HTML
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
-});
+async function login(req, res) { //req peticion, res respuesta
+  const datos = req.query;
+  const [filas] = await connection.query("SELECT * FROM `usuarios` WHERE `usuario` = '" + datos.usuario + "' AND `clave` = '" + datos.clave + "'");
 
-// Ruta de Login
-app.post('/login', async (req, res) => {
-    // Ahora los datos vienen en el body
-    const { usuario, clave } = req.body; 
+  if (filas.length == 1) {
+    req.session.usuario = datos.usuario
+    res.status(200).json({ logueado: true })
+  } else {
+    res.status(401).json({ error: 'Usuario o contraseña incorrectos' })
+  }
+}
 
-    try {
-        const [results, fields] = await connection.query(
-            'SELECT * FROM `usuarios` WHERE `usuario` = ? AND `clave` = ? ',
-            [usuario, clave]
-        );
+app.get('/login', login)
 
-        if (results.length > 0) {
-            res.status(200).json({ message: 'Inicio Sesión Correctamente' });
-        } else {
-            res.status(401).json({ message: 'Datos ingresados incorrectamente' });
-        }
-    } catch (err) {
-        console.log(err);
-        res.status(500).send('Error del servidor');
-    }
-});
+function validar(req, res) {
+  if (req.session.usuario) {
+    res.status(200).json({ logueado: true })
+  } else {
+    res.status(401).json({ error: 'Usuario no logueado' })
+  }
+}
+
+app.get('/validar', validar)
+
+app.get('/cerrar', (req, res) => {
+    req.session.destroy()
+    res.status(200).json({ logueado: false })
+})
 
 app.listen(port, () => {
-    console.log(`Aplicación corriendo en http://localhost:${port}`);
-});
+    console.log(`Example app listening on port ${port}`)
+})
